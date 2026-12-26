@@ -1,16 +1,39 @@
-![gocronometer MCP banner](.github/assets/banner.png)
+# gocronometer-mcp
 
-# gocronometer MCP
+<img src=".github/assets/banner.png" alt="A drawing of how it works: an AI assistant talks to the MCP server on your machine, which reads and writes in the Cronometer diary" width="100%" />
 
-gocronometer MCP is a local stdio MCP server for personal Cronometer automation.
-It lets Claude, Codex, and other MCP clients analyze your diary, search foods,
-add foods, remove servings, check macros, and add weight records.
+Lets Claude, Codex or any other MCP client work with your [Cronometer](https://cronometer.com) diary. Ask "can I eat this today?", "how much protein is missing?" or "add 200 g of rice to lunch", and it looks at the diary, answers, and writes if you allow it.
 
-## Setup With An AI Assistant
+It runs on your machine and talks only to Cronometer. **It starts without permission to write**, and even with it every change has to be confirmed.
 
-Copy this prompt into Codex, Claude, or another local coding assistant. The
-assistant should do the setup work; you only need to fill in your private `.env`
-values when it asks.
+## Setting it up
+
+You need [Go](https://go.dev/dl/) and a Cronometer account.
+
+```bash
+git clone https://github.com/LucasHenriqueDiniz/gocronometer-mcp
+cd gocronometer-mcp
+go build -o bin/gocronometer-mcp ./cmd/gocronometer-mcp      # on Windows, end the name with .exe
+cp .env.example .env                                         # then put your login in it
+```
+
+Add it to your client. In Claude Desktop, that is `claude_desktop_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "cronometer": {
+      "command": "/path/to/gocronometer-mcp/bin/gocronometer-mcp",
+      "env": { "CRONOMETER_ENV_FILE": "/path/to/gocronometer-mcp/.env" }
+    }
+  }
+}
+```
+
+Restart the client and ask it to call `ping`.
+
+<details>
+<summary>Or give this text to an assistant and let it do the work</summary>
 
 ```text
 Please set up the Cronometer MCP locally on my machine.
@@ -59,88 +82,11 @@ When setup is complete, tell me:
 - One example prompt I can use to test food analysis.
 - Recommended next steps: restart the MCP client after .env changes, keep write
   mode disabled until I am ready, and test with read-only analysis first.
-- "If this project helped you, don't forget to star the GitHub repository:
-  https://github.com/LucasHenriqueDiniz/gocronometer-mcp"
 ```
 
-## Original Go Client
+</details>
 
-gocronometer is an GPLv2 licensed Go module that provides a client for exporting data from
-[Cronometer](https://cronometer.com). It utilizes the export features to retrieve the CSV data from the unpublished API.
-
-**NOTE:** This module utilizes the same API the SPA uses. For that reason it should only be used by single users wanting
-to export their personal data for backup or other reasons. It should never be used for integrations that the enterprise
-plan would cover. The library is licensed under the GPLv2 to help prevent the unacceptable usage.
-
-## Basic Example
-```go
-// Create the client.
-c := gocronometer.NewClient(nil)
-
-// Login to cronometer.
-err := c.Login(context.Background(), username, password)
-if err != nil {
-    t.Fatalf("failed to login with valid creds: %s", err)
-}
-
-// Retrieve the export data.
-rawCSVData, err = c.ExportServings(context.Background(), time.Date(2020, 06, 01, 0, 0, 0, 0, time.UTC), time.Date(2020, 06, 04, 0, 0, 0, 0, time.UTC))
-if err != nil {
-    t.Fatalf("failed to retrieve servings: %s", err)
-}
-
-fmt.Println(rawCSVData)
-```
-
-## Exports Supported
-
-The following exports are supported. The standard output is the raw CSV data from the API. The data can be parsed
-using the helper parse functions.
-
-| func                   | description                                                      |
-|------------------------|------------------------------------------------------------------|
-| ExportDailyNutrition() | Exports daily nutrition information for the date range provided. |
-| ExportServings()       | Exports servings for the date range provided.                    |
-| ExportExercises()      | Exports exercises for the date range provided.                   |
-| ExportBiometrics()     | Exports biometrics for the date range provided.                  |
-| ExportNotes()          | Exports notes for the date range provided.                       |
-
-## Parsing Data
-
-The raw CSV data returned by the export functions can be parsed using the associated parse functions.
-
-| func                  | parsed data                            |
-|-----------------------|----------------------------------------|
-| ParseServingsExport() | ExportDailyNutrition(), ExportServings |
-| ParseExerciseExport() | ExportExercises()                      |
-| ParseBiometric()      | RecordsExport()                        |
-
-## API Magic Values
-
-This library mimics the GWT HTTP requests to perform the export of data. The GWT API exposed by Cronometer is not
-designed to be accessed from anything besides their deployed GWT application. For that reason, there are several values
-that can only be obtained from loading the application itself. These values change over time with application updates,
-and the library must use those new values.
-
-The library includes the values as of the last push of the library. The new values can be provided to the client via
-the ClientOptions parameter of the NewClient function.
-
-### Magic Values
-
-|Name|Location|Changes|
-|----|------|------|
-|GWTContentType|Retrieve from request header.|false|
-|GWTModuleBase|Retrieve from request header.|false|
-|GWTPermutation|Retrieve from request header.|true|
-|GWTHeader|Retrieve from GWT request body.|true|
-
-## MCP Server
-
-This repository includes a local stdio MCP server in `cmd/gocronometer-mcp`.
-It is intended for single-user personal automation with Claude, Codex, or other
-MCP clients.
-
-### Tools
+## What it can do
 
 | tool | description |
 |------|-------------|
@@ -155,82 +101,16 @@ MCP clients.
 | `remove_serving` | Removes a diary entry by `serving_id`. |
 | `add_weight` | Adds a weight biometric. The captured payload verifies kilograms. |
 
-### Configuration
+To let it write, set `CRONOMETER_ENABLE_WRITE=true` in the `.env`. [docs/configuration.md](docs/configuration.md) has every setting and a test by hand.
 
-The read and analysis tools use the existing export methods and require
-Cronometer credentials in the process environment:
+## Before you use it
 
-```powershell
-$env:CRONOMETER_USERNAME = "you@example.com"
-$env:CRONOMETER_PASSWORD = "your-password"
-$env:CRONOMETER_TIMEZONE = "America/Sao_Paulo"
-go run ./cmd/gocronometer-mcp
-```
+Cronometer has no public API. This uses the same address as its website, so it can stop when the site changes. It is for one person and their own data, not for a product: for that, Cronometer has a business plan.
 
-The server also loads `.env` from the current working directory by default. Set
-`CRONOMETER_ENV_FILE` to use a different file.
+## Credits
 
-On Windows, you can also build a standalone executable:
+The client that talks to Cronometer is [gocronometer](https://github.com/jrmycanady/gocronometer), by jrmycanady. I added the MCP server, the food search and the writing. The client also works alone, in a Go program: [docs/go-client.md](docs/go-client.md).
 
-```powershell
-go build -o bin\gocronometer-mcp.exe ./cmd/gocronometer-mcp
-```
+## License
 
-`add_food_to_diary` defaults to `dry_run=true`. To allow writes, set:
-
-```powershell
-$env:CRONOMETER_ENABLE_WRITE = "true"
-```
-
-Each write call still requires `confirm=true` and `dry_run=false`. The native
-write path supports decimal amounts and optional `time` in `HH:MM` format.
-Use `search_foods` first when you need exact `food_id` and `measure_id` values.
-For beverages, pass `selected_tab="BEVERAGES"` and `category_id=4`.
-
-`add_weight` also requires `CRONOMETER_ENABLE_WRITE=true`, `confirm=true`, and
-`dry_run=false`. The captured HAR verifies `kg`; other units need another
-capture before they should be trusted.
-
-Diary notes are not implemented yet. The HAR labeled as adding a note captured
-an `addBiometric` request, not a note text write.
-
-If you want to override the native GWT write path, provide a separate adapter
-command that reads the JSON payload from stdin and performs the Cronometer write:
-
-```powershell
-$env:CRONOMETER_ADD_FOOD_COMMAND = "C:\path\to\your\cronometer-add-food-adapter.exe"
-```
-
-### Claude Desktop Example
-
-Add a server entry that runs this command from the repository directory:
-
-```json
-{
-  "mcpServers": {
-    "cronometer": {
-      "command": "C:\\Users\\Lucas Diniz\\Documents\\Teste\\bin\\gocronometer-mcp.exe",
-      "args": [],
-      "env": {
-        "CRONOMETER_USERNAME": "you@example.com",
-        "CRONOMETER_PASSWORD": "your-password",
-        "CRONOMETER_TIMEZONE": "America/Sao_Paulo"
-      }
-    }
-  }
-}
-```
-
-### Manual Smoke Test
-
-Once Go is installed and available in `PATH`, this JSON-RPC input should return
-an MCP initialization response, a tool list, and a `ping` result:
-
-```powershell
-@'
-{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"manual","version":"0"}}}
-{"jsonrpc":"2.0","method":"notifications/initialized","params":{}}
-{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}
-{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"ping","arguments":{}}}
-'@ | go run ./cmd/gocronometer-mcp
-```
+[GPL-2.0](LICENSE.md), the same as the original.
